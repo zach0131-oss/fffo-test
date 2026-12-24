@@ -420,6 +420,15 @@ textarea { display: block; width: 100%; margin-top: 12px; padding: 12px; border:
 .wipe { padding: 0 var(--m); }
 .photo img.real { width: 100%; height: 100%; object-fit: cover; }
 
+#view:has(.hero.cover) { background: linear-gradient(rgba(0,0,0,0) 60%, rgba(0,0,0,.5) 90%), url(home.webp) 50% 100% / cover no-repeat; }
+#view .hero.cover, #view:has(.hero.cover) .fold { background: transparent; }
+#view .hero.cover, #view .hero.cover h1, #view .hero.cover header { color: #fff; }
+#view .hero.cover h1 em { color: #c9d2d2; }
+#view .hero.cover header svg, #view .hero.cover header svg * { fill: #fff; }
+#view .hero.cover h1.titleimg { line-height: 0; padding-bottom: 20px; }
+#view .hero.cover h1.titleimg img { width: 100%; max-width: 340px; height: auto; }
+@media (max-height: 700px) { #view .hero.cover h1.titleimg img { width: 82%; } }
+
 .tiles { position: absolute; inset: 0; overflow: hidden; }
 .tiles canvas { position: absolute; left: 0; top: 0; width: 256px; height: 256px; user-select: none; -webkit-user-drag: none; }
 #view .mapfull .map.nomap::after { content: "地圖載不到，沒訊號時一樣可以按「就釣這裡」"; position: absolute; left: 0; right: 0; top: calc(var(--cy, 50%) + 48px); text-align: center; color: #888; font-size: 12px; }
@@ -865,10 +874,9 @@ window.realMap = (box, start, onMove) => {
     const n = state.logs.filter(l => DS.classify(l) !== 'voided').length;
     const got = DS.stamps(state.logs);
     const fold = h('div', { class: 'fold' },
-      h('section', { class: 'panel hero' },
+      h('section', { class: 'panel hero cover' },
         bar(),
-        h('div', { class: 'heroart', 'aria-hidden': 'true' }, h('img', { src: LURE.dive, alt: '' })),
-        title('今天', [g('(Go) '), '去哪釣？'])),
+        h('h1', { class: 'titleimg' }, h('img', { src: 'title.png', alt: '今天 (Go) 去哪釣？' }))),
       h('section', { class: 'panel act' },
         h('div', { class: 'stats' },
           h('button', { type: 'button', onclick: () => go('records'), 'data-stat': 'records' }, h('b', {}, String(n)), h('span', {}, '筆紀錄')),
