@@ -423,11 +423,25 @@ textarea { display: block; width: 100%; margin-top: 12px; padding: 12px; border:
 .tiles { position: absolute; inset: 0; overflow: hidden; }
 .tiles canvas { position: absolute; left: 0; top: 0; width: 256px; height: 256px; user-select: none; -webkit-user-drag: none; }
 #view .mapfull .map.nomap::after { content: "地圖載不到，沒訊號時一樣可以按「就釣這裡」"; position: absolute; left: 0; right: 0; top: calc(var(--cy, 50%) + 48px); text-align: center; color: #888; font-size: 12px; }
-.mapbot .mapctl { display: flex; align-items: flex-end; justify-content: space-between; padding: 0 9px 8px; }
-.mapbot .mapctl .locate { position: static; pointer-events: auto; }
-.credit { color: #bbb; background: rgba(0,0,0,.6); border-radius: 8px; padding: 2px 8px; font-size: 10.5px; }
-.zoom { display: flex; flex-direction: column; gap: 4px; pointer-events: auto; }
-.zoom button { width: 44px; height: 44px; border-radius: 14px; background: #2C2C2C; color: #fff; font-size: 20px; }
+#view > .mapfull.mapslim { flex: 1 0 0; min-height: 420px; }
+#view .mapslim .maptop { padding-bottom: 14px; background: linear-gradient(rgba(0,0,0,.85) 40%, rgba(0,0,0,0)); }
+#view .mapslim .maptop header { display: flex; align-items: center; gap: 12px; }
+#view .mapslim .maptop h1 { flex: 1; min-width: 0; padding: 0; font-size: 1.45em; line-height: 1.2; white-space: nowrap; }
+#view .mapslim .maptop .link { min-height: 36px; padding: 0 16px; border-radius: 99px; background: rgba(30,30,30,.9); color: #fff; font-size: .9em; }
+#view .mapslim .maptop .lead { display: table; margin: 8px var(--m) 0; padding: 4px 12px; border-radius: 12px; background: rgba(0,0,0,.65); color: #ccc; font-size: .82em; }
+#view .mapslim .mapbot .mapctl { display: flex; align-items: flex-end; justify-content: space-between; padding: 0 9px 8px; }
+#view .mapslim .locate { position: static; }
+.credit { color: #bbb; background: rgba(0,0,0,.6); border-radius: 8px; padding: 2px 8px; font-size: 10px; }
+.zoom { display: flex; flex-direction: column; gap: 4px; margin-right: 14px; pointer-events: auto; }
+.zoom button, .zoom .sq { width: 40px; height: 40px; border-radius: 13px; background: #2C2C2C; color: #fff; font-size: 20px; }
+#view .mapslim .spots { display: flex; gap: 6px; margin: 0; padding: 0 9px 8px; border-radius: 0; background: none; overflow-x: auto; scrollbar-width: none; pointer-events: auto; }
+#view .mapslim .spot { flex: none; width: auto; min-height: 40px; max-width: 11em; padding: 0 14px; border-radius: 99px; background: rgba(18,18,18,.92); white-space: nowrap; overflow: hidden; }
+#view .mapslim .spot b { overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
+#view .mapslim .spot span { display: none; }
+#view .mapslim footer { flex-direction: row; gap: 8px; padding: 0 9px 10px; background: none; }
+#view .mapslim footer input { flex: 1; min-width: 0; width: auto; margin: 0; height: 54px; padding: 0 18px; border: 0; border-radius: 99px; background: rgba(18,18,18,.92); color: #fff; font: inherit; font-size: 16px; }
+#view .mapslim footer .pill { flex: none; min-width: 0; min-height: 54px; gap: 12px; padding: 0 5px 0 20px; font-size: 1em; }
+#view .mapslim footer .pill i { width: 44px; height: 44px; }
 </style><link rel="stylesheet" href="fonts.css" media="print" onload="this.media='all'"></head><body><div id="boot" style="position:fixed;inset:0;z-index:99;background:#000;color:#ddd;display:flex;align-items:center;justify-content:center;text-align:center;font:16px/2 -apple-system,sans-serif">FFFO<br>下載中…<br>第一次比較久，請不要關掉</div><div id="app" data-tone="light">
 <main id="view"></main>
 <div id="layer" hidden></div>
@@ -677,15 +691,15 @@ window.realMap = (box, start, onMove) => {
   const toGeo = (x, y, z) => ({ lat: +(Math.atan(Math.sinh(Math.PI * (1 - 2 * y / W(z)))) * 180 / Math.PI).toFixed(6), lng: +(x / W(z) * 360 - 180).toFixed(6) });
   let z = start.z, [x, y] = toPx(start.lat, start.lng, z);
   const tiles = new Map();
-  /* 配成黑白：水面調成亮灰、陸地壓暗、字反白 */
+  /* 配色：水面藍色、陸地壓暗成黑白、字反白 */
   const tone = (cv, pic) => {
     const g = cv.getContext('2d');
     g.drawImage(pic, 0, 0);
     const d = g.getImageData(0, 0, 256, 256), p = d.data;
     for (let k = 0; k < p.length; k += 4) {
       const r = p[k], gr = p[k + 1], b = p[k + 2], lum = .3 * r + .59 * gr + .11 * b;
-      const v = b - r > 22 && b > 170 && gr > 150 ? 104 : 14 + (255 - lum) * .8;
-      p[k] = p[k + 1] = p[k + 2] = v;
+      if (Math.abs(r - 165) + Math.abs(gr - 220) + Math.abs(b - 240) < 45) { p[k] = 33; p[k + 1] = 92; p[k + 2] = 150; continue; }
+      p[k] = p[k + 1] = p[k + 2] = 14 + (255 - lum) * .8;
     }
     g.putImageData(d, 0, 0);
     cv.dataset.ok = '1';
@@ -906,7 +920,7 @@ window.realMap = (box, start, onMove) => {
       title('選一個', [g('(Spot) '), '釣點']),
       h('p', { class: 'lead' + (state.locationNote ? ' warn' : ''), role: 'status' }, state.locationNote || (state.geo ? `已定位，誤差約 ${state.geo.acc} 公尺。只有你看得到。` : '定位中，稍等一下。')));
     const bottom = h('div', { class: 'mapbot' }, h('div', { class: 'mapctl' }, locate),
-      state.spots.length ? h('div', { class: 'spots' }, state.spots.slice(0, 3).map(s => h('button', {
+      state.spots.length ? h('div', { class: 'spots' }, state.spots.map(s => h('button', {
         type: 'button', class: 'spot', onclick: () => {
           state.spot = s; clearPlans(); state.target = undefined; state.picked = null; state.query = ''; state.searching = false; go('fish');
         }
@@ -923,12 +937,22 @@ window.realMap = (box, start, onMove) => {
     /* 準星放在上下兩塊之間看得到的中間 */
     full.style.setProperty('--cy', `${Math.round((top.offsetHeight + full.clientHeight - bottom.offsetHeight) / 2)}px`);
     place();
+    full.classList.add('mapslim');
+    const head = top.querySelector('header'), h1 = top.querySelector('h1'), quick = bottom.querySelector('footer .link');
+    h1.innerHTML = '<span><em>(Spot)</em> 選釣點</span>';
+    quick.textContent = '快記';
+    head.querySelector('i:last-child')?.remove();
+    head.append(h1, quick);
+    bottom.querySelector('footer').prepend(name);
+    name.placeholder = '暱稱（選填）';
     const lead = top.querySelector('.lead'), here = state.view && state.view.manual ? state.view : state.geo;
     const start = { lat: here ? here.lat : 25.1697, lng: here ? here.lng : 121.4406, z: state.view ? state.view.z : 17 };
     const real = window.realMap(map, start, v => { state.view = Object.assign(v, { manual: true }); state.spot = null; lead.textContent = '用你拖到的位置。按定位鍵回到目前位置。'; });
     if (state.view && state.view.manual) lead.textContent = '用你拖到的位置。按定位鍵回到目前位置。';
-    full.querySelector('.mapctl').append(h('small', { class: 'credit' }, '地圖：內政部國土測繪中心'),
-      h('div', { class: 'zoom' }, h('button', { type: 'button', 'aria-label': '放大', onclick: () => real.zoom(1) }, '＋'), h('button', { type: 'button', 'aria-label': '縮小', onclick: () => real.zoom(-1) }, '－')));
+    const ctl = full.querySelector('.mapctl');
+    ctl.append(h('small', { class: 'credit' }, '地圖：內政部國土測繪中心'),
+      h('div', { class: 'zoom' }, ctl.querySelector('.locate'), h('button', { type: 'button', 'aria-label': '放大', onclick: () => real.zoom(1) }, '＋'), h('button', { type: 'button', 'aria-label': '縮小', onclick: () => real.zoom(-1) }, '－')));
+    full.style.setProperty('--cy', `${Math.round((top.offsetHeight + full.clientHeight - bottom.offsetHeight) / 2)}px`);
   };
 
   /* ---------- 選魚 ---------- */
