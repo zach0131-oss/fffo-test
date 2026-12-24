@@ -419,6 +419,15 @@ textarea { display: block; width: 100%; margin-top: 12px; padding: 12px; border:
 .issues b { font-weight: 400; } .issues span { color: var(--mut); font-size: .9em; }
 .wipe { padding: 0 var(--m); }
 .photo img.real { width: 100%; height: 100%; object-fit: cover; }
+
+.tiles { position: absolute; inset: 0; overflow: hidden; }
+.tiles canvas { position: absolute; left: 0; top: 0; width: 256px; height: 256px; user-select: none; -webkit-user-drag: none; }
+#view .mapfull .map.nomap::after { content: "地圖載不到，沒訊號時一樣可以按「就釣這裡」"; position: absolute; left: 0; right: 0; top: calc(var(--cy, 50%) + 48px); text-align: center; color: #888; font-size: 12px; }
+.mapbot .mapctl { display: flex; align-items: flex-end; justify-content: space-between; padding: 0 9px 8px; }
+.mapbot .mapctl .locate { position: static; pointer-events: auto; }
+.credit { color: #bbb; background: rgba(0,0,0,.6); border-radius: 8px; padding: 2px 8px; font-size: 10.5px; }
+.zoom { display: flex; flex-direction: column; gap: 4px; pointer-events: auto; }
+.zoom button { width: 44px; height: 44px; border-radius: 14px; background: #2C2C2C; color: #fff; font-size: 20px; }
 </style><link rel="stylesheet" href="fonts.css" media="print" onload="this.media='all'"></head><body><div id="boot" style="position:fixed;inset:0;z-index:99;background:#000;color:#ddd;display:flex;align-items:center;justify-content:center;text-align:center;font:16px/2 -apple-system,sans-serif">FFFO<br>下載中…<br>第一次比較久，請不要關掉</div><div id="app" data-tone="light">
 <main id="view"></main>
 <div id="layer" hidden></div>
@@ -657,6 +666,71 @@ window.ICONS={"home": "<path d=\"M12 2.5 22 11v10.5h-7V15H9v6.5H2V11Z\"/>", "log
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
 })();
+/* 真實地圖（試作）：國土測繪中心通用電子地圖圖磚。準星固定，拖動地圖選點。 */
+window.realMap = (box, start, onMove) => {
+  const cross = box.querySelector('.cross'), layer = document.createElement('div');
+  layer.className = 'tiles';
+  box.querySelector('.layer')?.remove();
+  box.prepend(layer);
+  const W = z => 256 * 2 ** z;
+  const toPx = (lat, lng, z) => { const s = Math.sin(lat * Math.PI / 180); return [(lng + 180) / 360 * W(z), (.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * W(z)]; };
+  const toGeo = (x, y, z) => ({ lat: +(Math.atan(Math.sinh(Math.PI * (1 - 2 * y / W(z)))) * 180 / Math.PI).toFixed(6), lng: +(x / W(z) * 360 - 180).toFixed(6) });
+  let z = start.z, [x, y] = toPx(start.lat, start.lng, z);
+  const tiles = new Map();
+  /* 配成黑白：水面調成亮灰、陸地壓暗、字反白 */
+  const tone = (cv, pic) => {
+    const g = cv.getContext('2d');
+    g.drawImage(pic, 0, 0);
+    const d = g.getImageData(0, 0, 256, 256), p = d.data;
+    for (let k = 0; k < p.length; k += 4) {
+      const r = p[k], gr = p[k + 1], b = p[k + 2], lum = .3 * r + .59 * gr + .11 * b;
+      const v = b - r > 22 && b > 170 && gr > 150 ? 104 : 14 + (255 - lum) * .8;
+      p[k] = p[k + 1] = p[k + 2] = v;
+    }
+    g.putImageData(d, 0, 0);
+    cv.dataset.ok = '1';
+  };
+  const draw = () => {
+    const w = box.clientWidth, h = box.clientHeight, cx = cross.offsetLeft + cross.offsetWidth / 2 || w / 2, cy = cross.offsetTop + cross.offsetHeight / 2 || h / 2;
+    const left = x - cx, top = y - cy, keep = new Set();
+    for (let i = Math.floor(left / 256); i * 256 < left + w; i++) for (let j = Math.floor(top / 256); j * 256 < top + h; j++) {
+      const key = `${z}/${j}/${i}`;
+      keep.add(key);
+      let img = tiles.get(key);
+      if (!img) {
+        const cv = document.createElement('canvas'), pic = new Image();
+        cv.width = cv.height = 256;
+        pic.crossOrigin = 'anonymous';
+        pic.onload = () => tone(cv, pic);
+        pic.onerror = () => box.classList.add('nomap');
+        pic.src = `https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/${key}`;
+        img = cv; tiles.set(key, cv); layer.append(cv);
+      }
+      img.style.transform = `translate(${Math.round(i * 256 - left)}px,${Math.round(j * 256 - top)}px)`;
+    }
+    for (const [key, img] of tiles) if (!keep.has(key)) { img.remove(); tiles.delete(key); }
+  };
+  const moved = () => onMove(Object.assign(toGeo(x, y, z), { z }));
+  const zoom = d => { const next = Math.max(8, Math.min(19, z + d)); if (next === z) return; const k = 2 ** (next - z); x *= k; y *= k; z = next; draw(); };
+  const fingers = new Map();
+  let gap = 0;
+  box.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; fingers.set(e.pointerId, e); box.setPointerCapture(e.pointerId); gap = 0; });
+  box.addEventListener('pointermove', e => {
+    const old = fingers.get(e.pointerId);
+    if (!old) return;
+    fingers.set(e.pointerId, e);
+    if (fingers.size === 1) { x -= e.clientX - old.clientX; y -= e.clientY - old.clientY; draw(); moved(); return; }
+    const [a, b] = [...fingers.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    if (!gap) gap = d;
+    else if (d > gap * 1.4) { zoom(1); gap = d; }
+    else if (d < gap / 1.4) { zoom(-1); gap = d; }
+  });
+  const up = e => { fingers.delete(e.pointerId); gap = 0; };
+  box.addEventListener('pointerup', up);
+  box.addEventListener('pointercancel', up);
+  requestAnimationFrame(draw);
+  return { zoom };
+};
 
 </script><script>
 /* FFFO B 版介面。資料與規則全部來自 window.DataSource（與原版相同）；重新整理即清除。 */
@@ -825,7 +899,7 @@ window.ICONS={"home": "<path d=\"M12 2.5 22 11v10.5h-7V15H9v6.5H2V11Z\"/>", "log
       else state.locationNote = '抓不到位置。到 設定 > 隱私權與安全性 > 定位服務 打開，或直接按「就釣這裡」。';
       if (state.page === 'spot' && document.activeElement?.id !== 'f-spot') go('spot', true);
     });
-    const locate = sq('pin', '抓目前位置', () => { state.locationNote = '定位中…'; go('spot', true); fix(); }, 'locate');
+    const locate = sq('pin', '抓目前位置', () => { state.view = null; state.locationNote = '定位中…'; go('spot', true); fix(); }, 'locate');
     if (!state.geo || Date.now() - state.geo.at > 120000) { if (!state.locating) { state.locating = true; fix().finally(() => state.locating = false); } }
     const name = h('input', { type: 'text', id: 'f-spot', placeholder: '幫這裡取個暱稱（選填）', value: state.spotName, maxlength: '20', 'aria-label': '暱稱', oninput: e => state.spotName = e.target.value });
     const top = h('div', { class: 'maptop' }, bar(() => go('home')),
@@ -839,7 +913,8 @@ window.ICONS={"home": "<path d=\"M12 2.5 22 11v10.5h-7V15H9v6.5H2V11Z\"/>", "log
       }, h('b', {}, s.name), h('span', {}, '常用點')))) : null,
       name,
       foot(pill('就釣這裡', () => {
-        state.spot = { id: 's' + Date.now(), name: state.spotName.trim() || `釣點 ${state.spots.length + 1}`, geo: state.geo };
+        state.spot = { id: 's' + Date.now(), name: state.spotName.trim() || `釣點 ${state.spots.length + 1}`, geo: state.view && state.view.manual ? { lat: state.view.lat, lng: state.view.lng, picked: true } : state.geo };
+        state.view = null;
         state.spots.unshift(state.spot); state.spotName = '';
         clearPlans(); state.target = undefined; state.picked = null; state.query = ''; state.searching = false; go('fish');
       }), link('直接快記', () => openQuick(null))));
@@ -848,6 +923,12 @@ window.ICONS={"home": "<path d=\"M12 2.5 22 11v10.5h-7V15H9v6.5H2V11Z\"/>", "log
     /* 準星放在上下兩塊之間看得到的中間 */
     full.style.setProperty('--cy', `${Math.round((top.offsetHeight + full.clientHeight - bottom.offsetHeight) / 2)}px`);
     place();
+    const lead = top.querySelector('.lead'), here = state.view && state.view.manual ? state.view : state.geo;
+    const start = { lat: here ? here.lat : 25.1697, lng: here ? here.lng : 121.4406, z: state.view ? state.view.z : 17 };
+    const real = window.realMap(map, start, v => { state.view = Object.assign(v, { manual: true }); state.spot = null; lead.textContent = '用你拖到的位置。按定位鍵回到目前位置。'; });
+    if (state.view && state.view.manual) lead.textContent = '用你拖到的位置。按定位鍵回到目前位置。';
+    full.querySelector('.mapctl').append(h('small', { class: 'credit' }, '地圖：內政部國土測繪中心'),
+      h('div', { class: 'zoom' }, h('button', { type: 'button', 'aria-label': '放大', onclick: () => real.zoom(1) }, '＋'), h('button', { type: 'button', 'aria-label': '縮小', onclick: () => real.zoom(-1) }, '－')));
   };
 
   /* ---------- 選魚 ---------- */
