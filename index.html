@@ -420,11 +420,12 @@ textarea { display: block; width: 100%; margin-top: 12px; padding: 12px; border:
 .wipe { padding: 0 var(--m); }
 .photo img.real { width: 100%; height: 100%; object-fit: cover; }
 
-#view:has(.hero.cover) { background: linear-gradient(rgba(0,0,0,0) 60%, rgba(0,0,0,.5) 90%), url(home.webp) 50% 100% / cover no-repeat; }
-#view .hero.cover, #view:has(.hero.cover) .fold { background: transparent; }
-#view .hero.cover, #view .hero.cover h1, #view .hero.cover header { color: #fff; }
+#view .fold:has(.hero.cover) { background: url(home.webp) 50% max(0px, calc((100vh - 690px) * .5)) / 100% auto no-repeat #fff; }
+#view .hero.cover { background: transparent; }
+#view .fold:has(.hero.cover) { margin: -7px -7px -3px; padding: 7px 7px 3px; box-sizing: content-box; }
+#view .hero.cover, #view .hero.cover h1, #view .hero.cover header { color: #000; }
 #view .hero.cover h1 em { color: #c9d2d2; }
-#view .hero.cover header svg, #view .hero.cover header svg * { fill: #fff; }
+#view .hero.cover header svg, #view .hero.cover header svg * { fill: #000; }
 #view .hero.cover h1.titleimg { line-height: 0; padding-bottom: 20px; }
 #view .hero.cover h1.titleimg img { width: 100%; max-width: 340px; height: auto; }
 @media (max-height: 700px) { #view .hero.cover h1.titleimg img { width: 82%; } }
